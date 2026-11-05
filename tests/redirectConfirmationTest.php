@@ -46,6 +46,66 @@ class redirectConfirmationTest extends \PHPUnit\Framework\TestCase {
 		];
 	}
 
+	/** @dataProvider provideStatusResults */
+	public function testStatusRequiresFullConfirmation( $url, $code, $version, $expected, $error ) {
+		$checker = new RedirectConfirmationChecker( $this->responseFile, [
+			$url => [ 'effective_url' => $url, 'http_code' => $code, 'http_version' => $version ]
+		] );
+		$this->assertSame( $expected === true ? null : $expected, $checker->checkHeaders( $url ) );
+		$this->assertSame( [ $url => $expected ], $checker->checkFull( [ $url ], [ $version ] ) );
+		$this->assertSame( $version, $checker->observedVersions[$url] );
+		if ( $error !== null ) {
+			$this->assertSame( $error, $checker->getErrors()[$url] );
+		}
+	}
+
+	public function provideStatusResults() {
+		return [
+			'HTTP unexpected status' => [ 'https://example.org/article', 299, CURL_HTTP_VERSION_1_1,
+				true, 'HTTP RESPONSE CODE: 299' ],
+			'FTP unexpected status' => [ 'ftp://example.org/article', 999, CURL_HTTP_VERSION_NONE,
+				true, 'FTP RESPONSE CODE: 999' ],
+			'HTTP success' => [ 'https://example.org/article', 200, CURL_HTTP_VERSION_1_1, false, null ],
+			'FTP success' => [ 'ftp://example.org/article', 250, CURL_HTTP_VERSION_NONE, false, null ],
+		];
+	}
+
+	public function testUnexpectedHttpStatusWithVersionMismatchStaysUncertain() {
+		$url = 'https://example.org/article';
+		$checker = new RedirectConfirmationChecker( $this->responseFile, [
+			$url => [ 'effective_url' => $url, 'http_code' => 299, 'http_version' => CURL_HTTP_VERSION_2_0 ]
+		] );
+		$this->assertSame( [ $url => null ], $checker->checkFull( [ $url ], [ CURL_HTTP_VERSION_1_1 ] ) );
+		$this->assertSame( CURL_HTTP_VERSION_1_1, $checker->observedVersions[$url] );
+	}
+
+	/** @dataProvider provideNoResponseResults */
+	public function testNoResponseSafeguard( $full, $time, $expected ) {
+		$url = 'https://example.org/article';
+		$checker = new RedirectConfirmationChecker( $this->responseFile, [
+			$url => [ 'effective_url' => $url, 'http_code' => 0, 'http_version' => CURL_HTTP_VERSION_1_1,
+				'exec_time' => $time ]
+		] );
+		$result = $full ? $checker->checkFull( [ $url ], [ CURL_HTTP_VERSION_1_1 ] )[$url] :
+			$checker->checkHeaders( $url );
+		$this->assertSame( $expected, $result );
+		if ( $full && $time < 1000 ) {
+			$this->assertSame( 'NO RESPONSE FROM SERVER - POTENTIAL FALSE POSITIVE', $checker->getErrors()[$url] );
+		}
+	}
+
+	public function provideNoResponseResults() {
+		return [
+			'headers immediate failure' => [ false, 0, null ],
+			'headers longer failure' => [ false, 2000, null ],
+			'full zero time' => [ true, 0, null ],
+			'full one microsecond' => [ true, 1, null ],
+			'full below threshold' => [ true, 999, null ],
+			'full at threshold' => [ true, 1000, true ],
+			'full above threshold' => [ true, 2000, true ],
+		];
+	}
+
 	public function testHeaderResultStillNeedsFullConfirmation() {
 		$url = 'http://nybrovikings.com/uppdatering-kring-ungdom-och-juniorverksamheten/';
 		$checker = new RedirectConfirmationChecker( $this->responseFile, [

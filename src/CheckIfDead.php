@@ -7,7 +7,7 @@
 
 namespace Wikimedia\DeadlinkChecker;
 
-define( 'CHECKIFDEADVERSION', '1.8.3.8' );
+define( 'CHECKIFDEADVERSION', '1.8.3.9' );
 
 class CheckIfDead {
 
@@ -777,12 +777,12 @@ class CheckIfDead {
 		// Check for valid non-error codes for HTTP or FTP
 		if ( $requestType != "FTP" && !in_array( $httpCode, $this->goodHttpCodes ) ) {
 			$this->errors[$curlInfo['rawurl']] = "HTTP RESPONSE CODE: $httpCode";
-			if ( !$httpVersionMismatch && !$full ) return true;
+			if ( !$httpVersionMismatch && $full ) return true;
 			else return null;
 			// Check for valid non-error codes for FTP
 		} elseif ( $requestType == "FTP" && !in_array( $httpCode, $this->goodFtpCodes ) ) {
 			$this->errors[$curlInfo['rawurl']] = "FTP RESPONSE CODE: $httpCode";
-			if ( !$httpVersionMismatch && !$full ) return true;
+			if ( !$httpVersionMismatch && $full ) return true;
 			else return null;
 		}
 
