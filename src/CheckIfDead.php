@@ -7,7 +7,7 @@
 
 namespace Wikimedia\DeadlinkChecker;
 
-define( 'CHECKIFDEADVERSION', '1.8.3.7' );
+define( 'CHECKIFDEADVERSION', '1.8.3.8' );
 
 class CheckIfDead {
 
@@ -440,7 +440,7 @@ class CheckIfDead {
 			}
 			// Remove each of the individual handles
 			curl_multi_remove_handle( $multicurl_resource, $curl_instances[$id] );
-			$deadlinks[$url] = $this->processCurlResults( $curlInfo, true );
+			$deadlinks[$url] = $this->processCurlResults( $curlInfo, true, $httpVersions[$id] );
 		}
 		// Close resource
 		curl_multi_close( $multicurl_resource );
@@ -743,7 +743,7 @@ class CheckIfDead {
 				// We found a match with final url and a possible root url
 				if ( $root == $effectiveUrlClean ) {
 					$this->errors[$curlInfo['rawurl']] = "REDIRECT TO ROOT";
-					if ( !$httpVersionMismatch && !$full ) return true;
+					if ( !$httpVersionMismatch && $full ) return true;
 					else return null;
 				}
 			}
