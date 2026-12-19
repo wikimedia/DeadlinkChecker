@@ -65,6 +65,15 @@ class redirectConfirmationTest extends \PHPUnit\Framework\TestCase {
 				true, 'HTTP RESPONSE CODE: 299' ],
 			'FTP unexpected status' => [ 'ftp://example.org/article', 999, CURL_HTTP_VERSION_NONE,
 				true, 'FTP RESPONSE CODE: 999' ],
+			'HTTP not found' => [ 'https://example.org/article', 404, CURL_HTTP_VERSION_1_1,
+				true, 'RESPONSE CODE: 404' ],
+			'HTTP forbidden' => [ 'https://example.org/article', 403, CURL_HTTP_VERSION_1_1,
+				true, 'RESPONSE CODE: 403' ],
+			// See https://phabricator.wikimedia.org/T445230.
+			'HTTP not acceptable (bot blocking)' => [ 'https://example.org/article', 406, CURL_HTTP_VERSION_1_1,
+				null, 'RESPONSE CODE: 406' ],
+			'HTTP too many requests' => [ 'https://example.org/article', 429, CURL_HTTP_VERSION_1_1,
+				null, 'RESPONSE CODE: 429' ],
 			'HTTP success' => [ 'https://example.org/article', 200, CURL_HTTP_VERSION_1_1, false, null ],
 			'FTP success' => [ 'ftp://example.org/article', 250, CURL_HTTP_VERSION_NONE, false, null ],
 		];

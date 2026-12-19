@@ -7,7 +7,7 @@
 
 namespace Wikimedia\DeadlinkChecker;
 
-define( 'CHECKIFDEADVERSION', '1.8.3.9' );
+define( 'CHECKIFDEADVERSION', '1.8.3.10' );
 
 class CheckIfDead {
 
@@ -61,6 +61,18 @@ class CheckIfDead {
 		200, 202, 211, 212, 213, 214, 215, 220, 221, 225,
 		226, 227, 228, 229, 230, 231, 232, 234, 250, 257,
 		300, 331, 332, 350, 600, 631, 633,
+	];
+
+	/**
+	 * HTTP error codes that say nothing about whether the page exists.
+	 * 406 (Not Acceptable) is what more and more sites send to turn away automated clients,
+	 * and 429 (Too Many Requests) means the site is rate limiting us.
+	 * Links answering with these come back uncertain (null) instead of dead.
+	 *
+	 * @var int[]
+	 */
+	protected $inconclusiveHttpCodes = [
+		406, 429,
 	];
 
 	/**
@@ -713,6 +725,10 @@ class CheckIfDead {
 		if ( $httpCode >= 400 && $httpCode < 600 ) {
 			if ( $full ) {
 				$this->errors[$curlInfo['rawurl']] = "RESPONSE CODE: $httpCode";
+				// The server turned our client away, so we can't tell whether the page is there.
+				if ( in_array( $httpCode, $this->inconclusiveHttpCodes ) ) {
+					return null;
+				}
 
 				return true;
 			} else {
