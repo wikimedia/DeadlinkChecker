@@ -26,6 +26,9 @@ class CheckIfDead {
 	 */
 	protected $curlQueue;
 
+	private $batchTimeout;
+	private $batchDeadline;
+
 	/**
 	 * UserAgent for the device/browser we are pretending to be
 	 */
@@ -141,13 +144,15 @@ class CheckIfDead {
 		$sequentialTests = true,
 		$verbose = false,
 		$socks5Host = '127.0.0.1',
-		$socks5Port = false
+		$socks5Port = false,
+		$batchTimeout = 300
 	) {
 		$this->curlTimeoutNoBody = (int)$curlTimeoutNoBody;
 		$this->curlTimeoutFull = (int)$curlTimeoutFull;
 		$this->customUserAgent = $userAgent;
 		$this->queuedTesting = (bool)$sequentialTests;
 		$this->verbose = (bool)$verbose;
+		$this->batchTimeout = max( 1, (int)$batchTimeout );
 
 		self::$socks5Host = $socks5Host;
 		if ( $socks5Port === false ) {
@@ -185,6 +190,19 @@ class CheckIfDead {
 	 *     true (dead) or false (alive).
 	 */
 	public function areLinksDead( $urls ) {
+		$this->batchDeadline = $this->monotonicSeconds() + $this->batchTimeout;
+		try {
+			return $this->checkLinks( $urls );
+		} finally {
+			$this->batchDeadline = null;
+		}
+	}
+
+	private function checkLinks( $urls ) {
+		if ( !$urls || $this->remainingBatchMilliseconds() === 0 ) {
+			$this->errors = $this->details = $this->snapshots = [];
+			return array_fill_keys( $urls, null );
+		}
 		// Run TOR check if not yet initialized
 		if ( is_null( self::$torEnabled ) ) {
 			// Check to see if we have an environment that supports TOR
@@ -233,14 +251,16 @@ class CheckIfDead {
 		if ( $multicurl_resource === false ) {
 			return null;
 		}
-		$deadLinks = [];
+		$deadLinks = array_fill_keys( $urls, null );
 		$this->queueRequests( $urls );
 		if ( $this->verbose === true ) {
 			if ( count( $this->curlQueue ) > 1 ) {
 				echo "Delaying one or more links!\n";
 			}
 		}
-		foreach ( $this->curlQueue as $urls ) {
+		$originalURLs = $deadLinks;
+		foreach ( $this->curlQueue as $batchIndex => $urls ) {
+			if ( $this->remainingBatchMilliseconds() === 0 ) break;
 			$curl_instances = [];
 			// Array of URLs we want to send in for a full check
 			$fullCheckURLs = [];
@@ -249,6 +269,7 @@ class CheckIfDead {
 			// Set HTTP version for full check URLs
 			$httpVersions = [];
 			foreach ( $urls as $id => $url ) {
+				if ( $this->remainingBatchMilliseconds() === 0 ) break;
 				$requestType = $this->getRequestType( $this->sanitizeURL( $url ) );
 				if ( !in_array( $requestType, [ "UNSUPPORTED", "BAD URL" ] ) ) {
 					$curl_instances[$id] = curl_init();
@@ -272,23 +293,11 @@ class CheckIfDead {
 					$this->details[$url] = null;
 				}
 			}
-			// Let's do the curl operations
-			$active = null;
-			do {
-				$mrc = curl_multi_exec( $multicurl_resource, $active );
-			} while ( $mrc == CURLM_CALL_MULTI_PERFORM );
-			while ( $active && $mrc == CURLM_OK ) {
-				if ( curl_multi_select( $multicurl_resource ) == -1 ) {
-					// To prevent CPU spike
-					usleep( 100 );
-				}
-				do {
-					$mrc = curl_multi_exec( $multicurl_resource, $active );
-				} while ( $mrc == CURLM_CALL_MULTI_PERFORM );
-			}
+			$completed = $this->runMultiRequests( $multicurl_resource );
 			// Let's process our curl results and extract the useful information
 			foreach ( $urls as $id => $url ) {
-				if ( isset( $curl_instances[$id] ) ) {
+				if ( isset( $curl_instances[$id] ) &&
+				     $this->requestCompleted( $completed, $curl_instances[$id] ) ) {
 					$this->details[$url] = $headers = curl_getinfo( $curl_instances[$id] );
 					$error = curl_errno( $curl_instances[$id] );
 					$errormsg = curl_error( $curl_instances[$id] );
@@ -330,14 +339,17 @@ class CheckIfDead {
 						}
 					}
 				} else {
-					if ( !isset( $deadLinks[$url] ) ) $deadLinks[$url] = null;
+					if ( isset( $curl_instances[$id] ) ) {
+						curl_multi_remove_handle( $multicurl_resource, $curl_instances[$id] );
+						$this->errors[$url] = 'Link check did not complete within the batch';
+					}
 					if ( $this->verbose === true ) {
 						echo "Something went wrong with $url!\n";
 					}
 				}
 			}
 			// Do full page requests for URLs that returned null
-			if ( !empty( $fullCheckURLs ) ) {
+			if ( $fullCheckURLs && $this->remainingBatchMilliseconds() > 0 ) {
 				if ( $this->verbose === true ) {
 					echo "Running a full check on:\n";
 					foreach ( $fullCheckURLs as $url ) {
@@ -345,6 +357,7 @@ class CheckIfDead {
 					}
 				}
 				$results = $this->performFullRequest( $fullCheckURLs, $httpVersions );
+				if ( $results === false ) break;
 				if ( $this->verbose === true ) {
 					foreach ( $results as $url => $result ) {
 						if ( $result === true ) {
@@ -359,20 +372,22 @@ class CheckIfDead {
 				$deadLinks = array_merge( $deadLinks, $results );
 				// Use map to change destination URL back to the requested URL
 				foreach ( $fullCheckURLMap as $requested => $destination ) {
-					$deadLinks[$requested] = $deadLinks[$destination];
-					$this->details[$requested] = $this->details[$destination];
-					$this->snapshots[$requested] = $this->snapshots[$destination];
+					$deadLinks[$requested] = $results[$destination] ?? null;
+					if ( isset( $this->details[$destination] ) ) $this->details[$requested] = $this->details[$destination];
+					if ( isset( $this->snapshots[$destination] ) ) $this->snapshots[$requested] = $this->snapshots[$destination];
 					if ( isset( $this->errors[$destination] ) ) {
 						$this->errors[$requested] = $this->errors[$destination];
-						unset( $this->errors[$destination] );
 					}
-					unset (
-						$deadLinks[$destination],
-						$this->details[$destination],
-						$this->snapshots[$destination] );
+				}
+				foreach ( $fullCheckURLMap as $destination ) {
+					if ( !array_key_exists( $destination, $originalURLs ) ) {
+						unset( $deadLinks[$destination], $this->details[$destination],
+						       $this->snapshots[$destination], $this->errors[$destination] );
+					}
 				}
 			}
-			if ( count( $this->curlQueue ) > 1 ) {
+			if ( isset( $this->curlQueue[$batchIndex + 1] ) ) {
+				if ( $this->remainingBatchMilliseconds() <= 1000 ) break;
 				sleep( 1 );
 			}
 		}
@@ -414,19 +429,14 @@ class CheckIfDead {
 			// Add the instance handle
 			curl_multi_add_handle( $multicurl_resource, $curl_instances[$id] );
 		}
-		// Let's do the CURL operations
-		$active = null;
-		do {
-			$mrc = curl_multi_exec( $multicurl_resource, $active );
-		} while ( $mrc == CURLM_CALL_MULTI_PERFORM );
-		while ( $active && $mrc == CURLM_OK ) {
-			if ( curl_multi_select( $multicurl_resource ) == -1 ) {
-				// To prevent CPU spike
-				usleep( 100 );
+		$completed = $this->runMultiRequests( $multicurl_resource );
+		foreach ( $urls as $id => $url ) {
+			if ( !$this->requestCompleted( $completed, $curl_instances[$id] ) ) {
+				curl_multi_remove_handle( $multicurl_resource, $curl_instances[$id] );
+				unset( $urls[$id] );
+				$deadlinks[$url] = null;
+				$this->errors[$url] = 'Link check did not complete within the batch';
 			}
-			do {
-				$mrc = curl_multi_exec( $multicurl_resource, $active );
-			} while ( $mrc == CURLM_CALL_MULTI_PERFORM );
 		}
 		// Let's process our curl results and extract the useful information
 		foreach ( $urls as $id => $url ) {
@@ -473,6 +483,7 @@ class CheckIfDead {
 			return;
 		}
 		foreach ( $urls as $url ) {
+			if ( $this->remainingBatchMilliseconds() === 0 ) break;
 			$parsedParts = $this->parseURL( $url );
 			if ( $parsedParts === false ) {
 				$parsedParts = [];
@@ -594,7 +605,51 @@ class CheckIfDead {
 			$options[CURLOPT_PROXYTYPE] = CURLPROXY_HTTP;
 		}
 
+		if ( $this->batchDeadline !== null ) {
+			$options[CURLOPT_TIMEOUT_MS] = max( 1, min(
+				1000 * $options[CURLOPT_TIMEOUT], $this->remainingBatchMilliseconds()
+			) );
+			unset( $options[CURLOPT_TIMEOUT] );
+		}
+
 		return $options;
+	}
+
+	/** Monotonic time in seconds. */
+	protected function monotonicSeconds() {
+		return hrtime( true ) / 1e9;
+	}
+
+	private function remainingBatchMilliseconds() {
+		if ( $this->batchDeadline === null ) return PHP_INT_MAX;
+		return max( 0, (int)floor( 1000 * ( $this->batchDeadline - $this->monotonicSeconds() ) ) );
+	}
+
+	private function runMultiRequests( $multiHandle ) {
+		while ( ( $remaining = $this->remainingBatchMilliseconds() ) > 0 ) {
+			$status = curl_multi_exec( $multiHandle, $active );
+			if ( $status === CURLM_CALL_MULTI_PERFORM ) continue;
+			if ( $status !== CURLM_OK || !$active ) break;
+			if ( curl_multi_select( $multiHandle, min( 1, $remaining / 1000 ) ) === -1 ) usleep( 1000 );
+		}
+
+		$completed = [];
+		while ( $message = curl_multi_info_read( $multiHandle ) ) {
+			if ( $message['msg'] === CURLMSG_DONE ) {
+				$completed[$this->handleID( $message['handle'] )] = $message['result'];
+			}
+		}
+		return $completed;
+	}
+
+	private function handleID( $handle ) {
+		return is_object( $handle ) ? spl_object_id( $handle ) : (int)$handle;
+	}
+
+	private function requestCompleted( $completed, $handle ) {
+		$result = $completed[$this->handleID( $handle )] ?? null;
+		return $result !== null &&
+		       ( $result !== CURLE_OPERATION_TIMEDOUT || $this->remainingBatchMilliseconds() > 0 );
 	}
 
 	/**
