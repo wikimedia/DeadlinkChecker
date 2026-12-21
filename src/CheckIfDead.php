@@ -849,13 +849,7 @@ class CheckIfDead {
 		// can't handle decoded characters.
 		// Break up the URL first
 		$parts = $this->parseURL( $url );
-		// Some rare URLs don't like it when %20 is passed in the query and require the +.
-		// %20 is the most common usage to represent a whitespace in the query.
-		// So convert them to unique values that will survive the encoding/decoding process.
 		if ( $parts === false ) return false;
-		if ( $preserveQueryEncoding === true && isset( $parts['query'] ) ) {
-			$parts['query'] = str_replace( "%20", "CHECKIFDEADHEXSPACE", $parts['query'] );
-		}
 		// In case the protocol is missing, assume it goes to HTTPS
 		if ( !isset( $parts['scheme'] ) ) {
 			$url = "https";
@@ -914,73 +908,30 @@ class CheckIfDead {
 				}
 			}
 		}
-		// Make sure path, query, and fragment are properly encoded, and not over-encoded.
-		// This avoids possible 400 Bad Response errors.
-		$url .= "/";
+		// Encode raw bytes without decoding existing percent escapes.
+		$encode = static function ( $match ) {
+			return rawurlencode( $match[0] );
+		};
+		$url .= '/';
 		if ( isset( $parts['path'] ) && strlen( $parts['path'] ) > 1 ) {
-			// There are legal characters that do not need encoding in the path
-			// and some webservers cannot handle these being encoded
-			// If we only have legal characters, we can skip sanitizing the path
-			$legalRegex = '/[^0-9a-zA-Z$\-\_\.\+\!\*\(\)\,\~\:\/\[\]\@\;\=\%]/';
-			if ( preg_match( $legalRegex, $parts['path'] ) ) {
-				// Pluses in the path are legal characters that do not need to be encoded.
-				// Some URLs don't like the plus encoded.
-				$parts['path'] = str_replace( "+", "CHECKIFDEADPLUSSPACE", $parts['path'] );
-				$url .= implode( '/',
-					array_map( "rawurlencode",
-						explode( '/',
-							substr(
-								rawurldecode( $parts['path'] ), 1
-							)
-						)
-					)
-				);
-			} else {
-				$url .= substr( $parts['path'], 1 );
-			}
+			$url .= preg_replace_callback(
+				'~%(?![0-9a-f]{2})|[^0-9a-z$_.+!*(),\~:/\[\]@;=%-]+~i',
+				$encode,
+				substr( $parts['path'], 1 )
+			);
 		}
 		if ( isset( $parts['query'] ) ) {
-			$url .= "?";
-			// There are legal characters that do not need encoding in the query
-			// and some webservers cannot handle these being encoded
-			// If we only have legal characters, we can skip sanitizing the query
-			$legalRegex = '/[^0-9a-zA-Z$\-\_\.\+\!\*\(\)\,\~\:\[\]\@\;\&\=\%\/]/';
-			if ( preg_match( $legalRegex, $parts['query'] ) ) {
-				// Encoding the + means a literal plus in the query.
-				// A plus means a space otherwise.
-				$parts['query'] = str_replace( "+", "CHECKIFDEADPLUSSPACE", $parts['query'] );
-				// We have a query string, all queries start with a ?
-				// Break apart the query string.  Separate them into all of the arguments passed.
-				$parts['query'] = preg_split('/[&;]/', $parts['query']);
-				// We need to encode each argument
-				foreach ( $parts['query'] as $index => $argument ) {
-					// Make sure we don't inadvertently encode the first instance of "="
-					// Otherwise we break the query.
-					$parts['query'][$index] = implode( '=',
-						array_map( "rawurlencode",
-							array_map( "urldecode",
-								explode( '=', $parts['query'][$index], 2 )
-							)
-						)
-					);
-				}
-				// Put the query string back together.
-				$parts['query'] = implode( '&', $parts['query'] );
-				$url .= $parts['query'];
-			} else {
-				$url .= $parts['query'];
-			}
+			// Preserve query separators, plus signs and existing encodings in both modes.
+			$url .= '?' . preg_replace_callback(
+				'~%(?![0-9a-f]{2})|[^0-9a-z$_.+!*(),\~:/\[\]@;&=%-]+~i',
+				$encode,
+				$parts['query']
+			);
 		}
 		if ( $stripFragment === false && isset( $parts['fragment'] ) ) {
 			// We don't need to encode the fragment, that's handled client side anyways.
 			$url .= "#" . $parts['fragment'];
 		}
-		$url = str_replace( "CHECKIFDEADPLUSSPACE", "+", $url );
-		// Convert our identifiers back into URL elements.
-		if ( $preserveQueryEncoding === true ) {
-			$url = str_replace( "CHECKIFDEADHEXSPACE", "%20", $url );
-		}
-
 		return $url;
 	}
 
