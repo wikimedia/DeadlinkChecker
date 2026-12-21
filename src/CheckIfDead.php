@@ -100,6 +100,12 @@ class CheckIfDead {
 	 */
 	protected $snapshots = [];
 
+	protected const MAX_SNAPSHOT_BYTES = 8 * 1024 * 1024;
+	protected const MAX_BATCH_SNAPSHOT_BYTES = 32 * 1024 * 1024;
+
+	/** Bytes accepted during the current call, across all request groups. */
+	private $snapshotBytes = 0;
+
 	/**
 	 * Whether or not to turn queuing on or off
 	 */
@@ -229,6 +235,8 @@ class CheckIfDead {
 		// Create multiple curl handle
 		$this->errors = [];
 		$this->details = [];
+		$this->snapshots = [];
+		$this->snapshotBytes = 0;
 		$multicurl_resource = curl_multi_init();
 		if ( $multicurl_resource === false ) {
 			return null;
@@ -397,6 +405,8 @@ class CheckIfDead {
 		}
 		$curl_instances = [];
 		$deadlinks = [];
+		$buffers = [];
+		$overLimit = [];
 		foreach ( $urls as $id => $url ) {
 			$curl_instances[$id] = curl_init();
 			if ( $curl_instances[$id] === false ) {
@@ -410,6 +420,17 @@ class CheckIfDead {
 					true,
 					$this->isOnion( $url ), $httpVersions[$id]
 				)
+			);
+			$buffers[$id] = '';
+			curl_setopt( $curl_instances[$id], CURLOPT_WRITEFUNCTION,
+				function ( $handle, $chunk ) use ( $id, &$buffers, &$overLimit ) {
+					if ( !$this->appendSnapshotChunk( $buffers[$id], $chunk ) ) {
+						$overLimit[$id] = true;
+						$buffers[$id] = '';
+						return 0;
+					}
+					return strlen( $chunk );
+				}
 			);
 			// Add the instance handle
 			curl_multi_add_handle( $multicurl_resource, $curl_instances[$id] );
@@ -431,7 +452,7 @@ class CheckIfDead {
 		// Let's process our curl results and extract the useful information
 		foreach ( $urls as $id => $url ) {
 			$this->details[$url] = $headers = curl_getinfo( $curl_instances[$id] );
-			$this->snapshots[$url] = curl_multi_getcontent( $curl_instances[$id] );
+			$this->snapshots[$url] = $buffers[$id];
 			$error = curl_errno( $curl_instances[$id] );
 			$errormsg = curl_error( $curl_instances[$id] );
 			$curlInfo = [
@@ -452,12 +473,29 @@ class CheckIfDead {
 			}
 			// Remove each of the individual handles
 			curl_multi_remove_handle( $multicurl_resource, $curl_instances[$id] );
+			if ( isset( $overLimit[$id] ) ) {
+				$this->errors[$url] = 'Response size limit exceeded';
+				$deadlinks[$url] = null;
+				continue;
+			}
 			$deadlinks[$url] = $this->processCurlResults( $curlInfo, true, $httpVersions[$id] );
 		}
 		// Close resource
 		curl_multi_close( $multicurl_resource );
 
 		return $deadlinks;
+	}
+
+	/** Append decoded bytes while accounting for all snapshots in the batch. */
+	protected function appendSnapshotChunk( &$buffer, $chunk ) {
+		$size = strlen( $chunk );
+		if ( $size > static::MAX_SNAPSHOT_BYTES - strlen( $buffer ) ||
+		     $size > static::MAX_BATCH_SNAPSHOT_BYTES - $this->snapshotBytes ) {
+			return false;
+		}
+		$buffer .= $chunk;
+		$this->snapshotBytes += $size;
+		return true;
 	}
 
 	/**
