@@ -4,3 +4,4 @@
 phpcs.xml export-ignore
 phpunit.xml.dist export-ignore
 tests/ export-ignore
+phpunit-live.xml.dist export-ignore
