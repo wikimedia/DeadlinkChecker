@@ -8,6 +8,7 @@
   <testsuites>
     <testsuite name="DeadlinkChecker Tests">
       <directory>./tests</directory>
+      <exclude>./tests/live</exclude>
     </testsuite>
   </testsuites>
 </phpunit>
