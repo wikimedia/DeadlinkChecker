@@ -1,0 +1,49 @@
+name: CI
+on:
+  push:
+    branches: [master]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['7.3', '7.4', '8.2', '8.3', '8.4', '8.5']
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: curl, intl
+          coverage: none
+      - run: composer validate --no-interaction
+      # The lock pins doctrine/instantiator 2.0, which requires PHP 8.1.
+      - if: matrix.php == '7.3' || matrix.php == '7.4'
+        run: composer update doctrine/instantiator --no-interaction --no-progress
+      - if: matrix.php != '7.3' && matrix.php != '7.4'
+        run: composer install --no-interaction --no-progress
+      - run: find src tests -type f -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: Run offline tests
+        run: |
+          if [ -f phpunit-live.xml.dist ]; then
+            vendor/bin/phpunit
+          else
+            # Before the live suite is split out, exclude its two methods.
+            vendor/bin/phpunit --filter '/^(?!.*::test(?:IsLinkDead|AreLinksDead)\b)/'
+          fi
+  style:
+    runs-on: ubuntu-latest
+    # Non-blocking until the existing style errors are fixed
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: curl, intl
+          coverage: none
+      - run: composer install --no-interaction --no-progress
+      - run: vendor/bin/phpcs -p
