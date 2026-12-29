@@ -133,6 +133,17 @@ Because PHP has a tendency to fail parsing URLs containing UTF-8 characters, you
 $deadLinkChecker->parseURL( $url );
 ```
 
+### Testing
+
+Install the development dependencies with Composer and run `composer test`.
+The default PHPUnit configuration runs URL-processing and offline response
+regression tests without relying on public websites.
+
+The historical external URL checks are opt-in: `composer test:live`. They
+can fail when websites change, rate-limit requests, or become unreachable;
+their results should not be required for merging a pull request. TOR
+coverage still requires a separately configured working proxy.
+
 ### License
 
 This code is distributed under [GNU GPLv3+](https://www.gnu.org/copyleft/gpl.html)

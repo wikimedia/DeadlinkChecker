@@ -41,6 +41,7 @@
   },
   "scripts": {
     "fix": "phpcbf",
+    "test:live": "phpunit --configuration phpunit-live.xml.dist",
     "test": [
       "composer validate --no-interaction",
       "parallel-lint . --exclude vendor",
