@@ -35,7 +35,6 @@
     "php": ">=7.3.0"
   },
   "require-dev": {
-    "jakub-onderka/php-parallel-lint": "v1.0.0",
     "mediawiki/mediawiki-codesniffer": "v39.0.0",
     "phpunit/phpunit": "^9.6"
   },
@@ -43,7 +42,7 @@
     "fix": "phpcbf",
     "test": [
       "composer validate --no-interaction",
-      "parallel-lint . --exclude vendor",
+      "find src tests -type f -name '*.php' -print0 | xargs -0 -n1 php -l",
       "phpunit",
       "phpcs -p"
     ]
