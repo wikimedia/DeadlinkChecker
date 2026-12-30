@@ -36,8 +36,6 @@ jobs:
           fi
   style:
     runs-on: ubuntu-latest
-    # Non-blocking until the existing style errors are fixed
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v7
       - uses: shivammathur/setup-php@v2
@@ -46,4 +44,6 @@ jobs:
           extensions: curl, intl
           coverage: none
       - run: composer install --no-interaction --no-progress
+      # Non-blocking until the existing style errors are fixed
       - run: vendor/bin/phpcs -p
+        continue-on-error: true
