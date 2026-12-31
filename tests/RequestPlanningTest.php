@@ -21,6 +21,7 @@ class RequestPlanningTest extends PHPUnit\Framework\TestCase {
 			[ 'a.example' => $a ]
 		], $checker->batches( [ $a, $b, $a, $c, $d ] ) );
 		$this->assertSame( [], $checker->batches( [] ) );
+		$this->assertSame( [ [ '' => 'file:///path' ] ], $checker->batches( [ 'file:///path' ] ) );
 		$parallel = new RequestPlanningChecker( 10, 20, false, false );
 		$urls = [ 7 => $a, 12 => $b, 21 => $a ];
 		$this->assertSame( [ $urls ], $parallel->batches( $urls ) );
@@ -29,6 +30,7 @@ class RequestPlanningTest extends PHPUnit\Framework\TestCase {
 	public static function provideProtocols() {
 		return [
 			[ false, 'BAD URL' ],
+			[ 'example.org/page', 'BAD URL' ],
 			[ 'gopher://example.org', 'UNSUPPORTED' ],
 			[ 'FTP://example.org', 'FTP' ],
 			[ 'Mms://example.org', 'MMS' ],

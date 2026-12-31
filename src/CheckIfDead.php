@@ -226,6 +226,10 @@ class CheckIfDead {
 			}
 		}
 
+		foreach ( $urls as $id => $url ) {
+			// A link from a database can be null, but null as an array key is outdated since PHP 8.5
+			$urls[$id] = $url ?? '';
+		}
 		// Create multiple curl handle
 		$this->errors = [];
 		$this->details = [];
@@ -478,7 +482,7 @@ class CheckIfDead {
 				$parsedParts = [];
 				$parsedParts['host'] = "empty";
 			}
-			$domain = $parsedParts['host'];
+			$domain = $parsedParts['host'] ?? '';
 			$queuedUrl = false;
 			$queueIndex = -1;
 			foreach ( $this->curlQueue as $queueIndex => $urlList ) {
@@ -665,7 +669,7 @@ class CheckIfDead {
 			return "BAD URL";
 		}
 
-		switch ( strtolower( parse_url( $url, PHP_URL_SCHEME ) ) ) {
+		switch ( strtolower( (string)parse_url( $url, PHP_URL_SCHEME ) ) ) {
 			case "ftp":
 				return "FTP";
 			case "mms":
@@ -694,7 +698,7 @@ class CheckIfDead {
 			return false;
 		}
 
-		$domain = strtolower( parse_url( $url, PHP_URL_HOST ) );
+		$domain = strtolower( (string)parse_url( $url, PHP_URL_HOST ) );
 		if ( substr( $domain, -6 ) == ".onion" ) {
 			return true;
 		} else {
@@ -989,6 +993,8 @@ class CheckIfDead {
 	 *     array( 'scheme' => 'https', 'host' => 'hello.com', 'path' => '/en/' ) )
 	 */
 	public function parseURL( $url ) {
+		// A link from a database can be null, and PHP is phasing out null as a string
+		$url = (string)$url;
 		// Feeding fully encoded URLs will not work.  So let's detect and decode if needed first.
 		// This is just idiot proofing.
 		// See if the URL is fully encoded by checking if the :// is encoded.
