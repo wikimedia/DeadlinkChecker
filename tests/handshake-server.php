@@ -44,9 +44,11 @@ while ( true ) {
 		$contacts[] = [ $port, [] ];
 	} elseif ( $start[0] === "\x16" ) {
 		$hello = $start . stream_get_contents( $client, unpack( 'n', $start, 3 )[1] );
-		$contacts[] = [ $port, $readOfferedMethods( $hello ) ];
-		// The checker doesn't trust a failure within the first millisecond
-		usleep( 5000 );
+		$methods = $readOfferedMethods( $hello );
+		$contacts[] = [ $port, $methods ];
+		// The checker doesn't trust a failure within the first millisecond.  Take half a second for the unusual offer with
+		// MLKEM768, so that the two requests can be told apart.
+		usleep( in_array( 0x0201, $methods ) ? 500000 : 5000 );
 		// Fatal alert 40: handshake failure
 		fwrite( $client, "\x15\x03\x03\x00\x02\x02\x28" );
 	} else {

@@ -59,9 +59,9 @@ class HandshakeRetryTest extends PHPUnit\Framework\TestCase {
 			$this->assertLessThanOrEqual( 3, count( $contacts ) );
 		}
 
-		// Everything we report is about the first request for the page
+		// Everything we report is about the first request for the page.  The server takes longer to refuse the second.
 		$details = $checker->getRequestDetails()[$url];
-		$this->assertSame( $contacts[1][0], $details['local_port'] );
+		$this->assertLessThan( 0.4, $details['total_time'] );
 		$this->assertSame( [ $url => 'NO RESPONSE FROM SERVER - Curl Error 0:  - Failed after ' .
 			$details['total_time_us'] . ' us' ], $checker->getErrors() );
 		$this->assertSame( [ false, true ], array_column( $checker->resultCalls, 0 ) );
