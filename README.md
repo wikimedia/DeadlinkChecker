@@ -119,6 +119,32 @@ $deadLinkChecker = new CheckIfDead( 10, 20, "Custom Agent", true, false, "proxy.
 
 After a batch of URLs have been checked, you can use `$deadLinkChecker->getErrors()` to get the curl errors encountered during the process, and `$deadLinkChecker->getRequestDetails()` to get the curl request details of all URLs checked in the last batch.
 
+### Full-page snapshots
+
+Each call to `areLinksDead()` or `isLinkDead()` replaces the previous batch's
+snapshots. Save them before checking more links if you need to keep them.
+`getRequestSnapshots()` maps requested URLs to the data collected during
+full-page fallback requests. Header-only checks have no snapshot entry.
+
+The checker accepts up to 8 MiB per transfer and 32 MiB across all groups
+in one batch. These limits include headers and decoded body bytes. If the
+next chunk would exceed either limit, the checker discards the entire
+snapshot, reads the rest of the response and applies the usual HTTP and
+cURL rules. Bytes already accepted still count against the batch budget,
+even after a snapshot is discarded. Concurrent transfers may therefore
+leave less than 32 MiB of saved data. The limits apply to snapshot data,
+not total PHP memory or network traffic.
+
+Discarded snapshots have the value `''`. Use `getDiscardedSnapshots()` to
+distinguish them from empty transfers. It returns a list of requested URLs
+and resets with each batch.
+
+```php
+$results = $deadLinkChecker->areLinksDead( $urls );
+$snapshots = $deadLinkChecker->getRequestSnapshots();
+$discarded = $deadLinkChecker->getDiscardedSnapshots();
+```
+
 ### Other functions
 
 To clean up dirty URLs and allow them to be normalized to correctly line with varying HTTP clients:
@@ -139,7 +165,9 @@ $deadLinkChecker->parseURL( $url );
 
 Install the development dependencies with Composer and run `composer test`.
 The default PHPUnit configuration runs URL-processing and offline response
-regression tests without relying on public websites.
+regression tests without relying on public websites. Snapshot HTTP tests
+start a PHP child process on an ephemeral loopback port using `proc_open`.
+The gzip case requires zlib support in PHP and libcurl.
 
 The historical external URL checks are opt-in: `composer test:live`. They
 can fail when websites change, rate-limit requests, or become unreachable;

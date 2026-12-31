@@ -100,6 +100,15 @@ class CheckIfDead {
 	 */
 	protected $snapshots = [];
 
+	/** @var array<string,bool> URLs whose snapshots exceeded a size limit. */
+	private $discardedSnapshots = [];
+
+	protected const MAX_SNAPSHOT_BYTES = 8 * 1024 * 1024;
+	protected const MAX_BATCH_SNAPSHOT_BYTES = 32 * 1024 * 1024;
+
+	/** Cumulative accepted bytes, including discarded partial responses across groups. */
+	private $snapshotBytes = 0;
+
 	/**
 	 * Whether or not to turn queuing on or off
 	 */
@@ -234,6 +243,9 @@ class CheckIfDead {
 		// Create multiple curl handle
 		$this->errors = [];
 		$this->details = [];
+		$this->snapshots = [];
+		$this->discardedSnapshots = [];
+		$this->snapshotBytes = 0;
 		$multicurl_resource = curl_multi_init();
 		if ( $multicurl_resource === false ) {
 			return null;
@@ -349,6 +361,11 @@ class CheckIfDead {
 					$deadLinks[$requested] = $deadLinks[$destination];
 					$this->details[$requested] = $this->details[$destination];
 					$this->snapshots[$requested] = $this->snapshots[$destination];
+					if ( isset( $this->discardedSnapshots[$destination] ) ) {
+						$this->discardedSnapshots[$requested] = true;
+					} else {
+						unset( $this->discardedSnapshots[$requested] );
+					}
 					if ( isset( $this->errors[$destination] ) ) {
 						$this->errors[$requested] = $this->errors[$destination];
 						unset( $this->errors[$destination] );
@@ -356,6 +373,7 @@ class CheckIfDead {
 					unset (
 						$deadLinks[$destination],
 						$this->details[$destination],
+						$this->discardedSnapshots[$destination],
 						$this->snapshots[$destination] );
 				}
 			}
@@ -384,6 +402,7 @@ class CheckIfDead {
 		}
 		$curl_instances = [];
 		$deadlinks = [];
+		$buffers = [];
 		foreach ( $urls as $id => $url ) {
 			$curl_instances[$id] = curl_init();
 			if ( $curl_instances[$id] === false ) {
@@ -398,6 +417,16 @@ class CheckIfDead {
 					$this->isOnion( $url ), $httpVersions[$id]
 				)
 			);
+			$buffers[$id] = '';
+			curl_setopt( $curl_instances[$id], CURLOPT_WRITEFUNCTION,
+				function ( $handle, $chunk ) use ( $id, &$buffers ) {
+					if ( $buffers[$id] !== null && !$this->appendSnapshotChunk( $buffers[$id], $chunk ) ) {
+						// Discard the entire snapshot and consume the remaining chunks normally.
+						$buffers[$id] = null;
+					}
+					return strlen( $chunk );
+				}
+			);
 			// Add the instance handle
 			curl_multi_add_handle( $multicurl_resource, $curl_instances[$id] );
 		}
@@ -406,7 +435,12 @@ class CheckIfDead {
 		// Let's process our curl results and extract the useful information
 		foreach ( $urls as $id => $url ) {
 			$this->details[$url] = $headers = curl_getinfo( $curl_instances[$id] );
-			$this->snapshots[$url] = curl_multi_getcontent( $curl_instances[$id] );
+			$this->snapshots[$url] = $buffers[$id] ?? '';
+			if ( $buffers[$id] === null ) {
+				$this->discardedSnapshots[$url] = true;
+			} else {
+				unset( $this->discardedSnapshots[$url] );
+			}
 			$error = curl_errno( $curl_instances[$id] );
 			$errormsg = curl_error( $curl_instances[$id] );
 			$curlInfo = [
@@ -428,6 +462,18 @@ class CheckIfDead {
 		curl_multi_close( $multicurl_resource );
 
 		return $deadlinks;
+	}
+
+	/** Append decoded bytes while accounting for all snapshots in the batch. */
+	protected function appendSnapshotChunk( &$buffer, $chunk ) {
+		$size = strlen( $chunk );
+		if ( $size > static::MAX_SNAPSHOT_BYTES - strlen( $buffer ) ||
+		     $size > static::MAX_BATCH_SNAPSHOT_BYTES - $this->snapshotBytes ) {
+			return false;
+		}
+		$buffer .= $chunk;
+		$this->snapshotBytes += $size;
+		return true;
 	}
 
 	/**
@@ -1075,12 +1121,21 @@ class CheckIfDead {
 	}
 
 	/**
-	 * Returns all of the snapshots collected during the curl request.
+	 * Full requests in the most recent batch, keyed by requested URL.
+	 * An empty string can mean an empty transfer or a discarded snapshot.
+	 * Only the latter is listed by getDiscardedSnapshots().
 	 *
 	 * @return array All page snapshots gathered during the request.
 	 */
 	public function getRequestSnapshots() {
 		return $this->snapshots;
+	}
+
+	/**
+	 * @return string[] Requested URLs whose snapshots exceeded either size limit in the last batch.
+	 */
+	public function getDiscardedSnapshots() {
+		return array_keys( $this->discardedSnapshots );
 	}
 
 	/**
