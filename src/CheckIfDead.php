@@ -926,15 +926,9 @@ class CheckIfDead {
 				// Pluses in the path are legal characters that do not need to be encoded.
 				// Some URLs don't like the plus encoded.
 				$parts['path'] = str_replace( "+", "CHECKIFDEADPLUSSPACE", $parts['path'] );
-				$url .= implode( '/',
-					array_map( "rawurlencode",
-						explode( '/',
-							substr(
-								rawurldecode( $parts['path'] ), 1
-							)
-						)
-					)
-				);
+				// Split before decoding so %2F stays inside its path segment.
+				$segments = explode( '/', substr( $parts['path'], 1 ) );
+				$url .= implode( '/', array_map( "rawurlencode", array_map( "rawurldecode", $segments ) ) );
 			} else {
 				$url .= substr( $parts['path'], 1 );
 			}
@@ -951,9 +945,12 @@ class CheckIfDead {
 				$parts['query'] = str_replace( "+", "CHECKIFDEADPLUSSPACE", $parts['query'] );
 				// We have a query string, all queries start with a ?
 				// Break apart the query string.  Separate them into all of the arguments passed.
-				$parts['query'] = preg_split('/[&;]/', $parts['query']);
-				// We need to encode each argument
+				$parts['query'] = preg_split( '/([&;])/', $parts['query'], -1, PREG_SPLIT_DELIM_CAPTURE );
+				// Odd indexes contain the original separators.
 				foreach ( $parts['query'] as $index => $argument ) {
+					if ( $index % 2 === 1 ) {
+						continue;
+					}
 					// Make sure we don't inadvertently encode the first instance of "="
 					// Otherwise we break the query.
 					$parts['query'][$index] = implode( '=',
@@ -965,7 +962,7 @@ class CheckIfDead {
 					);
 				}
 				// Put the query string back together.
-				$parts['query'] = implode( '&', $parts['query'] );
+				$parts['query'] = implode( '', $parts['query'] );
 				$url .= $parts['query'];
 			} else {
 				$url .= $parts['query'];
