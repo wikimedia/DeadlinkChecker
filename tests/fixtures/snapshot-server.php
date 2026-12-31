@@ -39,6 +39,11 @@ while ( true ) {
 		fclose( $client );
 		continue;
 	}
+	if ( $path === '/short-hop' ) {
+		wfWriteSnapshotData( $client, "HTTP/1.1 302 Found\r\nLocation: /small\r\nContent-Length: 0\r\n\r\n" );
+		fclose( $client );
+		continue;
+	}
 	if ( $path === '/redirect' || $path === '/hop' ) {
 		$next = $path === '/redirect' ? '/hop' : '/large';
 		wfWriteSnapshotData( $client, "HTTP/1.1 302 Found\r\nLocation: $next\r\nContent-Length: 0\r\n\r\n" );
@@ -50,11 +55,13 @@ while ( true ) {
 	$code = 200;
 	$extra = '';
 	$body = null;
-	if ( $path === '/gzip' ) {
+	if ( $path === '/stream' ) {
+		$size = 64 * 1024 * 1024;
+	} elseif ( $path === '/gzip' ) {
 		$body = gzencode( str_repeat( 'x', $size ) );
 		$size = strlen( $body );
 		$extra = "Content-Encoding: gzip\r\n";
-	} elseif ( $path === '/small' ) {
+	} elseif ( $path === '/small' || $path === '/pair-small' ) {
 		$size = 3;
 	} elseif ( $path === '/headers' ) {
 		$size = $limit;
@@ -80,14 +87,16 @@ while ( true ) {
 	wfWriteSnapshotData( $client, $prefix . $size . "\r\n\r\n" );
 	if ( strpos( $path, '/pair' ) === 0 ) {
 		// Wait for both GETs, then alternate writes to exercise concurrent callbacks.
-		$pair[] = $client;
+		$pair[] = [ $client, $size ];
 		if ( count( $pair ) === 2 ) {
-			for ( $left = $size; $left > 0; $left -= 32768 ) {
-				foreach ( $pair as $peer ) {
-					wfWriteSnapshotData( $peer, str_repeat( 'x', min( 32768, $left ) ) );
+			for ( $offset = 0; $offset < max( $pair[0][1], $pair[1][1] ); $offset += 32768 ) {
+				foreach ( $pair as [ $peer, $length ] ) {
+					if ( $offset < $length ) {
+						wfWriteSnapshotData( $peer, str_repeat( 'x', min( 32768, $length - $offset ) ) );
+					}
 				}
 			}
-			foreach ( $pair as $peer ) {
+			foreach ( $pair as [ $peer ] ) {
 				fclose( $peer );
 			}
 			$pair = [];
