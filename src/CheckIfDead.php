@@ -214,7 +214,8 @@ class CheckIfDead {
 			} else {
 				self::$torEnabled = false;
 			}
-			curl_close( $ch );
+			// Ends the connection
+			unset( $ch );
 			if ( $this->verbose ) {
 				if ( self::$torEnabled ) {
 					echo "Ready\n";
@@ -303,15 +304,9 @@ class CheckIfDead {
 						'curl_error_msg' => $errormsg,
 						'url' => $this->sanitizeURL( $url ),
 						'rawurl' => $url,
-						'http_version' => curl_getinfo( $curl_instances[$id], CURLINFO_HTTP_VERSION )
+						'http_version' => curl_getinfo( $curl_instances[$id], CURLINFO_HTTP_VERSION ),
+						'exec_time' => $headers['total_time_us']
 					];
-					if ( isset( $headers['total_time_us'] ) ) {
-						$curlInfo['exec_time'] = $headers['total_time_us'];
-					} elseif ( isset( $headers['total_time'] ) ) {
-						$curlInfo['exec_time'] = $headers['total_time'] * 1000000;
-					} else {
-						$curlInfo['exec_time'] = 1000000;
-					}
 					// Remove each of the individual handles
 					curl_multi_remove_handle( $multicurl_resource, $curl_instances[$id] );
 					$curl_instances[$id] = null;
@@ -445,15 +440,9 @@ class CheckIfDead {
 				'curl_error_msg' => $errormsg,
 				'url' => $this->sanitizeURL( $url ),
 				'rawurl' => $url,
-				'http_version' => curl_getinfo( $curl_instances[$id], CURLINFO_HTTP_VERSION )
+				'http_version' => curl_getinfo( $curl_instances[$id], CURLINFO_HTTP_VERSION ),
+				'exec_time' => $headers['total_time_us']
 			];
-			if ( isset( $headers['total_time_us'] ) ) {
-				$curlInfo['exec_time'] = $headers['total_time_us'];
-			} elseif ( isset( $headers['total_time'] ) ) {
-				$curlInfo['exec_time'] = $headers['total_time'] * 1000000;
-			} else {
-				$curlInfo['exec_time'] = 1000000;
-			}
 			// Remove each of the individual handles
 			curl_multi_remove_handle( $multicurl_resource, $curl_instances[$id] );
 			$deadlinks[$url] = $this->processCurlResults( $curlInfo, true, $httpVersions[$id] );
@@ -881,11 +870,7 @@ class CheckIfDead {
 		if ( isset( $parts['host'] ) ) {
 			// Properly encode the host.  It can't be UTF-8.
 			// See https://en.wikipedia.org/wiki/Internationalized_domain_name.
-			if ( function_exists( 'idn_to_ascii' ) ) {
-				$url .= strtolower( idn_to_ascii( $parts['host'], IDNA_DEFAULT, INTL_IDNA_VARIANT_UTS46 ) );
-			} else {
-				$url .= strtolower( $parts['host'] );
-			}
+			$url .= strtolower( idn_to_ascii( $parts['host'], IDNA_DEFAULT, INTL_IDNA_VARIANT_UTS46 ) );
 			if ( isset( $parts['port'] ) ) {
 				// Ports are only needed if not using the defaults for the scheme.
 				// Remove port numbers if they are the default.

@@ -177,9 +177,7 @@ class checkIfDeadTest extends \PHPUnit\Framework\TestCase {
 			[ 'http://example.com/page?0', 'http://example.com/page?0' ]
 		];
 		// @codingStandardsIgnoreEnd
-		if ( function_exists( 'idn_to_ascii' ) ) {
-			$tests[] = [ 'http://кц.рф/ru/', 'http://xn--j1ay.xn--p1ai/ru/' ];
-		}
+		$tests[] = [ 'http://кц.рф/ru/', 'http://xn--j1ay.xn--p1ai/ru/' ];
 
 		return $tests;
 	}

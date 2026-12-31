@@ -80,9 +80,7 @@ class LiveLinkTest extends \PHPUnit\Framework\TestCase {
 			]
 		];
 		// @codingStandardsIgnoreEnd
-		if ( function_exists( 'idn_to_ascii' ) ) {
-			$tests[] = [ 'https://www.xn--80apbllt6f.xn--p1ai/', false ];
-		}
+		$tests[] = [ 'https://www.xn--80apbllt6f.xn--p1ai/', false ];
 		return $tests;
 	}
 
