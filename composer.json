@@ -31,7 +31,7 @@
   "require": {
     "ext-curl": "*",
     "ext-intl": "*",
-    "lib-curl": ">=7.73.0",
+    "lib-curl": ">=7.61.0",
     "php": ">=8.4"
   },
   "require-dev": {

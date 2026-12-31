@@ -11,7 +11,6 @@ This is a PHP library for detecting whether URLs on the internet are alive or de
 * Supports [internationalized domain names](https://en.wikipedia.org/wiki/Internationalized_domain_name)
 * Basic detection for [soft 404s](https://en.wikipedia.org/wiki/HTTP_404#Soft_404_errors)
 * For optimized performance, it initially performs a header-only page request (CURLOPT_NOBODY). If that request fails, it then tries to do a normal full body page request.
-* Supports web servers that only accept quantum-safe encryption, if curl uses OpenSSL 3.5 or newer. When a server refuses the usual key exchange methods, the page is requested once more with the quantum-safe ones added.
 * Concurrently checks batch of URLs for efficiency
 
 <!--![Build Status](https://travis-ci.org/wikimedia/DeadlinkChecker.svg?branch=master)\-->
@@ -140,9 +139,7 @@ $deadLinkChecker->parseURL( $url );
 
 Install the development dependencies with Composer and run `composer test`.
 The default PHPUnit configuration runs URL-processing and offline response
-regression tests without relying on public websites. Some tests start a web
-server on 127.0.0.1. Those for quantum-safe encryption need OpenSSL 3.5 or
-newer, both in curl and as the `openssl` command, and are skipped without it.
+regression tests without relying on public websites.
 
 The historical external URL checks are opt-in: `composer test:live`. They
 can fail when websites change, rate-limit requests, or become unreachable;
