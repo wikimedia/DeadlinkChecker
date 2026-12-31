@@ -696,7 +696,8 @@ class CheckIfDead {
 			return "UNSUPPORTED";
 		}
 
-		if ( $url === false ) {
+		// curl can't request an address with a null byte.  Since PHP 8 it's an error to try.
+		if ( $url === false || strpos( $url, "\0" ) !== false ) {
 			return "BAD URL";
 		}
 
