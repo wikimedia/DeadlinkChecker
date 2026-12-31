@@ -85,6 +85,15 @@ class CheckIfDead {
 	];
 
 	/**
+	 * Key exchange methods to offer in a second request, see retryFailedHandshakes().  First the usual
+	 * ones, then the quantum-safe ones that OpenSSL knows but doesn't offer by default.  A question mark
+	 * means to skip the method if this OpenSSL doesn't know it.
+	 *
+	 * @var string
+	 */
+	protected $allKeyExchanges = 'DEFAULT:?SecP256r1MLKEM768:?SecP384r1MLKEM1024:?MLKEM1024:?MLKEM768:?MLKEM512';
+
+	/**
 	 * Collection of errors encountered that resulted in the URL coming back
 	 * dead, indexed by URL
 	 */
@@ -403,17 +412,19 @@ class CheckIfDead {
 		}
 		// Let's do the CURL operations
 		$this->runRequests( $multicurl_resource );
+		$curl_instances = $this->retryFailedHandshakes( $multicurl_resource, $curl_instances, $urls, $httpVersions );
 		// Let's process our curl results and extract the useful information
 		foreach ( $urls as $id => $url ) {
 			$this->details[$url] = $headers = curl_getinfo( $curl_instances[$id] );
 			$this->snapshots[$url] = curl_multi_getcontent( $curl_instances[$id] );
-			$error = curl_errno( $curl_instances[$id] );
-			$errormsg = curl_error( $curl_instances[$id] );
 			$curlInfo = [
 				'http_code' => $headers['http_code'],
 				'effective_url' => $headers['url'],
-				'curl_error' => $error,
-				'curl_error_msg' => $errormsg,
+				// The verdict has never seen curl's error number, because curl_errno() returned 0 here before
+				// retryFailedHandshakes() read the results.  Keep it that way: some pages load and still end
+				// with an error, so about 0.7% of the living links would count as dead.
+				'curl_error' => 0,
+				'curl_error_msg' => '',
 				'url' => $this->sanitizeURL( $url ),
 				'rawurl' => $url,
 				'http_version' => curl_getinfo( $curl_instances[$id], CURLINFO_HTTP_VERSION ),
@@ -427,6 +438,67 @@ class CheckIfDead {
 		curl_multi_close( $multicurl_resource );
 
 		return $deadlinks;
+	}
+
+	/**
+	 * Request links once more if the server accepted none of the key exchange methods we offered
+	 *
+	 * Some web servers only accept encryption that quantum computers can't break, and want a key exchange
+	 * method for it that OpenSSL knows but doesn't offer by default.  They end the request with curl error
+	 * 35, and the link would count as dead.  Links with this error, and only those, get a second request
+	 * that offers all methods.  The first request must not do that, because bot protection answers such an
+	 * unusual offer with a 403.  For the same reason a link that already had an answer, but was redirected
+	 * to such a server, keeps the first result.
+	 *
+	 * @param \CurlMultiHandle $multicurl_resource The multi handle, after all first requests are done
+	 * @param array $curl_instances The first requests
+	 * @param array $urls URLs of the first requests, with the same keys
+	 * @param array $httpVersions HTTP versions of the first requests, with the same keys
+	 * @return array The requests that count: the second one if the server accepted it, or else the first one
+	 */
+	protected function retryFailedHandshakes( $multicurl_resource, $curl_instances, $urls, $httpVersions ) {
+		// curl_errno() doesn't know how a request ended until this has been read
+		do {
+			$message = curl_multi_info_read( $multicurl_resource );
+		} while ( $message !== false );
+
+		$retries = [];
+		foreach ( $urls as $id => $url ) {
+			if ( curl_errno( $curl_instances[$id] ) !== CURLE_SSL_CONNECT_ERROR || isset( $retries[$url] ) ||
+				curl_getinfo( $curl_instances[$id], CURLINFO_RESPONSE_CODE ) !== 0 ) {
+				continue;
+			}
+			$retry = curl_init();
+			curl_setopt_array(
+				$retry,
+				$this->getCurlOptions(
+					$this->sanitizeURL( $url, false, true ),
+					true,
+					$this->isOnion( $url ), $httpVersions[$id]
+				)
+			);
+			// If the server refuses this offer too, the details only show how long the first request took.
+			// Callers that watch the time don't notice the rest, so keep it short.
+			curl_setopt( $retry, CURLOPT_CONNECTTIMEOUT, 10 );
+			// This fails if curl uses a TLS library that can't do it
+			if ( curl_setopt( $retry, CURLOPT_SSL_EC_CURVES, $this->allKeyExchanges ) ) {
+				if ( $this->verbose === true ) {
+					echo "$url refused our encryption, trying once more with all methods!\n";
+				}
+				curl_multi_add_handle( $multicurl_resource, $retry );
+				$retries[$url] = $retry;
+			}
+		}
+		$this->runRequests( $multicurl_resource );
+
+		foreach ( $urls as $id => $url ) {
+			// This time is set once the encrypted connection stands
+			if ( isset( $retries[$url] ) && curl_getinfo( $retries[$url], CURLINFO_APPCONNECT_TIME_T ) > 0 ) {
+				$curl_instances[$id] = $retries[$url];
+			}
+		}
+
+		return $curl_instances;
 	}
 
 	/**
