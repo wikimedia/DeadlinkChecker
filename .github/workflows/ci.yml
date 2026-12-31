@@ -24,6 +24,22 @@ jobs:
       - run: find src tests -type f -name '*.php' -print0 | xargs -0 -n1 php -l
       - name: Run offline tests
         run: vendor/bin/phpunit
+  quantum-safe:
+    # Debian 13 comes with OpenSSL 3.5, the first version that knows the quantum-safe key exchange methods.
+    # Elsewhere, the tests that need them may be skipped, but not here.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container: debian:trixie
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - name: Install PHP, OpenSSL and Composer
+        run: |
+          apt-get update
+          apt-get install -y php-cli php-curl php-intl php-mbstring php-xml openssl composer git unzip
+      - uses: actions/checkout@v7
+      - run: composer install --no-interaction --no-progress
+      - run: vendor/bin/phpunit --fail-on-skipped
   style:
     runs-on: ubuntu-latest
     steps:
