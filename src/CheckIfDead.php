@@ -522,8 +522,9 @@ class CheckIfDead {
 			CURLOPT_HTTP_VERSION => $httpVersion,
 			CURLINFO_HEADER_OUT => 1
 		];
+		// Stays empty for media players, and for HTTP versions that aren't listed below
+		$header = [];
 		if ( $requestType == "RTSP" || $requestType == "MMS" ) {
-			$header = [];
 			$options[CURLOPT_USERAGENT] = $this->mediaAgent;
 		} elseif ( $requestType != "FTP" ) {
 			// Properly handle HTTP version

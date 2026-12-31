@@ -110,6 +110,12 @@ class RequestPlanningTest extends PHPUnit\Framework\TestCase {
 		$this->assertArrayNotHasKey( CURLOPT_HTTPHEADER, $full );
 	}
 
+	public function testUnlistedHttpVersion() {
+		$checker = new RequestPlanningChecker();
+		$options = $checker->options( 'https://example.org/', true, CURL_HTTP_VERSION_3 );
+		$this->assertSame( [], $options[CURLOPT_HTTPHEADER] );
+	}
+
 	public static function provideFailures() {
 		foreach ( [ 400, 404, 406, 410, 429, 500, 503, 599 ] as $code ) {
 			yield [ $code, 0, false, null, [] ];
