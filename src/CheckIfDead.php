@@ -180,7 +180,7 @@ class CheckIfDead {
 	 */
 	public function isLinkDead( $url ) {
 		$deadVal = $this->areLinksDead( [ $url ] );
-		$deadVal = $deadVal[$url];
+		$deadVal = $deadVal[$url ?? ''];
 
 		return $deadVal;
 	}
@@ -296,7 +296,7 @@ class CheckIfDead {
 					$errormsg = curl_error( $curl_instances[$id] );
 					$curlInfo = [
 						'http_code' => $headers['http_code'],
-						'effective_url' => $headers['url'],
+						'effective_url' => $headers['url'] ?? '',
 						'curl_error' => $error,
 						'curl_error_msg' => $errormsg,
 						'url' => $this->sanitizeURL( $url ),
@@ -419,7 +419,8 @@ class CheckIfDead {
 			$this->snapshots[$url] = curl_multi_getcontent( $curl_instances[$id] );
 			$curlInfo = [
 				'http_code' => $headers['http_code'],
-				'effective_url' => $headers['url'],
+				// curl has no address to report if it refuses the link as malformed
+				'effective_url' => $headers['url'] ?? '',
 				// The verdict has never seen curl's error number, because curl_errno() returned 0 here before
 				// retryFailedHandshakes() read the results.  Keep it that way: some pages load and still end
 				// with an error, so about 0.7% of the living links would count as dead.

@@ -17,6 +17,7 @@ class BotContractTest extends PHPUnit\Framework\TestCase {
 			$this->assertSame( [ '' => 'MALFORMED URL' ], $checker->getErrors() );
 			$this->assertSame( [ '' => null ], $checker->getRequestDetails() );
 			$this->assertSame( [ '' => true ], $checker->areLinksDead( [ null ] ) );
+			$this->assertTrue( $checker->isLinkDead( null ) );
 			$this->assertSame( [], $checker->areLinksDead( [] ) );
 			$this->assertSame( [], $checker->getErrors() );
 			$this->assertSame( [], $checker->getRequestDetails() );
