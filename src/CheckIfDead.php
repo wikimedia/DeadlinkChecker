@@ -278,19 +278,7 @@ class CheckIfDead {
 				}
 			}
 			// Let's do the curl operations
-			$active = null;
-			do {
-				$mrc = curl_multi_exec( $multicurl_resource, $active );
-			} while ( $mrc == CURLM_CALL_MULTI_PERFORM );
-			while ( $active && $mrc == CURLM_OK ) {
-				if ( curl_multi_select( $multicurl_resource ) == -1 ) {
-					// To prevent CPU spike
-					usleep( 100 );
-				}
-				do {
-					$mrc = curl_multi_exec( $multicurl_resource, $active );
-				} while ( $mrc == CURLM_CALL_MULTI_PERFORM );
-			}
+			$this->runRequests( $multicurl_resource );
 			// Let's process our curl results and extract the useful information
 			foreach ( $urls as $id => $url ) {
 				if ( isset( $curl_instances[$id] ) ) {
@@ -414,19 +402,7 @@ class CheckIfDead {
 			curl_multi_add_handle( $multicurl_resource, $curl_instances[$id] );
 		}
 		// Let's do the CURL operations
-		$active = null;
-		do {
-			$mrc = curl_multi_exec( $multicurl_resource, $active );
-		} while ( $mrc == CURLM_CALL_MULTI_PERFORM );
-		while ( $active && $mrc == CURLM_OK ) {
-			if ( curl_multi_select( $multicurl_resource ) == -1 ) {
-				// To prevent CPU spike
-				usleep( 100 );
-			}
-			do {
-				$mrc = curl_multi_exec( $multicurl_resource, $active );
-			} while ( $mrc == CURLM_CALL_MULTI_PERFORM );
-		}
+		$this->runRequests( $multicurl_resource );
 		// Let's process our curl results and extract the useful information
 		foreach ( $urls as $id => $url ) {
 			$this->details[$url] = $headers = curl_getinfo( $curl_instances[$id] );
@@ -451,6 +427,24 @@ class CheckIfDead {
 		curl_multi_close( $multicurl_resource );
 
 		return $deadlinks;
+	}
+
+	/**
+	 * Run all requests that were added to a multi handle, until every one of them is done
+	 *
+	 * @param \CurlMultiHandle $multicurl_resource The multi handle
+	 * @return void
+	 */
+	protected function runRequests( $multicurl_resource ) {
+		$active = null;
+		$mrc = curl_multi_exec( $multicurl_resource, $active );
+		while ( $active && $mrc == CURLM_OK ) {
+			if ( curl_multi_select( $multicurl_resource ) == -1 ) {
+				// To prevent CPU spike
+				usleep( 100 );
+			}
+			$mrc = curl_multi_exec( $multicurl_resource, $active );
+		}
 	}
 
 	/**
