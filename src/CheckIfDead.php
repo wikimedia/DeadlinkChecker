@@ -7,7 +7,7 @@
 
 namespace Wikimedia\DeadlinkChecker;
 
-define( 'CHECKIFDEADVERSION', '1.8.3.10' );
+define( 'CHECKIFDEADVERSION', '1.9' );
 
 class CheckIfDead {
 
