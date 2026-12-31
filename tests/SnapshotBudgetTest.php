@@ -174,4 +174,50 @@ class SnapshotBudgetTest extends \PHPUnit\Framework\TestCase {
 		$this->assertFalse( $this->checker->transfer( self::B ) );
 		$this->assertSame( 'ok', $this->checker->getRequestSnapshots()[self::B] );
 	}
+
+	/** @dataProvider provideEmptyBatches */
+	public function testBatchWithoutTransfersClearsSnapshots( $urls, $expected ) {
+		file_put_contents( $this->fixture, 'sample' );
+		$this->assertFalse( $this->checker->isLinkDead( self::A ) );
+		$this->assertSame( [ self::A ], $this->checker->getDiscardedSnapshots() );
+		$this->assertSame( $expected, $this->checker->areLinksDead( $urls ) );
+		$this->assertSame( [], $this->checker->getRequestSnapshots() );
+		$this->assertSame( [], $this->checker->getDiscardedSnapshots() );
+	}
+
+	public static function provideEmptyBatches() {
+		return [
+			'empty' => [ [], [] ],
+			'malformed' => [ [ 'http://' ], [ 'http://' => true ] ],
+		];
+	}
+
+	public function testPreviouslyReturnedSnapshotsRemainValid() {
+		file_put_contents( $this->fixture, 'first' );
+		$this->assertFalse( $this->checker->isLinkDead( self::A ) );
+		$saved = $this->checker->getRequestSnapshots();
+		file_put_contents( $this->fixture, 'second' );
+		$this->assertFalse( $this->checker->isLinkDead( self::A ) );
+		$this->assertSame( [ self::A => '' ], $this->checker->getRequestSnapshots() );
+		$this->assertSame( [ self::A => 'first' ], $saved );
+	}
+
+	public function testQueuedAliasesBeforeCanonicalUrl() {
+		$urls = [ 'HTTPS://a.example/', 'Https://a.example/', self::A ];
+		file_put_contents( $this->fixture, 'sample' );
+		$this->assertSame( array_fill_keys( $urls, false ), $this->checker->areLinksDead( $urls ) );
+		$this->assertSame( array_fill_keys( $urls, '' ), $this->checker->getRequestSnapshots() );
+		$this->assertEqualsCanonicalizing( $urls, $this->checker->getDiscardedSnapshots() );
+	}
+
+	/** Characterize the existing key loss until URL remapping is fixed separately. */
+	public function testUnqueuedCanonicalKeyCollision() {
+		$checker = new SnapshotBudgetChecker( 10, 15, false, false );
+		$checker->fixture = $this->fixture;
+		file_put_contents( $this->fixture, 'sample' );
+		$alias = 'HTTPS://a.example/';
+		$this->assertSame( [ $alias => false ], $checker->areLinksDead( [ self::A, $alias ] ) );
+		$this->assertSame( [ $alias => '' ], $checker->getRequestSnapshots() );
+		$this->assertSame( [ $alias ], $checker->getDiscardedSnapshots() );
+	}
 }

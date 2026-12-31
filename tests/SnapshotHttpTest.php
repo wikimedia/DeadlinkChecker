@@ -18,19 +18,28 @@ class SnapshotHttpTest extends \PHPUnit\Framework\TestCase {
 		if ( !function_exists( 'proc_open' ) ) {
 			self::markTestSkipped( 'Loopback fixture requires proc_open.' );
 		}
-		$command = [ PHP_BINARY, __DIR__ . '/fixtures/snapshot-server.php' ];
-		if ( PHP_VERSION_ID < 70400 ) {
-			$command = ( DIRECTORY_SEPARATOR === '/' ? 'exec ' : '' ) .
-				implode( ' ', array_map( 'escapeshellarg', $command ) );
-		}
-		// phpcs:ignore MediaWiki.Usage.ForbiddenFunctions.proc_open -- Fixed local PHP fixture, no user input.
-		self::$server = proc_open( $command, [ 1 => [ 'pipe', 'w' ] ], $pipes );
-		self::assertIsResource( self::$server );
+		self::$server = self::startFixture( [ PHP_BINARY, __DIR__ . '/fixtures/snapshot-server.php' ], $pipes );
 		stream_set_timeout( $pipes[1], 10 );
 		$address = trim( (string)fgets( $pipes[1] ) );
 		fclose( $pipes[1] );
 		self::assertMatchesRegularExpression( '/^127\.0\.0\.1:\d+$/', $address );
 		self::$base = 'http://' . $address;
+	}
+
+	/**
+	 * @param string[] $command
+	 * @param array &$pipes
+	 * @return resource
+	 */
+	private static function startFixture( $command, &$pipes ) {
+		if ( PHP_VERSION_ID < 70400 ) {
+			$command = ( DIRECTORY_SEPARATOR === '/' ? 'exec ' : '' ) .
+				implode( ' ', array_map( 'escapeshellarg', $command ) );
+		}
+		// phpcs:ignore MediaWiki.Usage.ForbiddenFunctions.proc_open -- Fixed local PHP fixture, no user input.
+		$process = proc_open( $command, [ 1 => [ 'pipe', 'w' ] ], $pipes );
+		self::assertIsResource( $process );
+		return $process;
 	}
 
 	public static function tearDownAfterClass(): void {
@@ -134,5 +143,56 @@ class SnapshotHttpTest extends \PHPUnit\Framework\TestCase {
 		gc_collect_cycles();
 		// Allow allocator noise but fail if even one full body remains live.
 		$this->assertLessThan( 8388608, memory_get_usage() - $baseline );
+	}
+
+	public function testConcurrentSmallAndOversizedResponses() {
+		$large = self::$base . '/pair1';
+		$small = self::$base . '/pair-small';
+		$this->assertSame( [ $large => false, $small => false ],
+			$this->checker->areLinksDead( [ $large, $small ] ) );
+		$snapshots = $this->checker->getRequestSnapshots();
+		$this->assertSame( '', $snapshots[$large] );
+		$this->assertStringEndsWith( 'xxx', $snapshots[$small] );
+		$this->assertSame( [ $large ], $this->checker->getDiscardedSnapshots() );
+		$this->assertSame( 8388608 + 32768, (int)$this->checker->getRequestDetails()[$large]['size_download'] );
+	}
+
+	public function testConcurrentMixedHttpStatuses() {
+		$ok = self::$base . '/large';
+		$missing = self::$base . '/missing';
+		$busy = self::$base . '/busy';
+		$urls = [ $ok, $missing, $busy ];
+		$this->assertSame( [ $ok => false, $missing => true, $busy => null ],
+			$this->checker->areLinksDead( $urls ) );
+		$this->assertSame( [ $missing => 'RESPONSE CODE: 404', $busy => 'RESPONSE CODE: 429' ],
+			$this->checker->getErrors() );
+		$this->assertEqualsCanonicalizing( $urls, $this->checker->getDiscardedSnapshots() );
+		$this->assertSame( array_fill_keys( $urls, '' ), $this->checker->getRequestSnapshots() );
+	}
+
+	public function testRedirectHeadersAloneExceedBudget() {
+		// Each response fits on its own. Together the two header blocks exceed 100 bytes.
+		$checker = new class( 10, 15, false, false ) extends SnapshotHttpChecker {
+			protected const MAX_SNAPSHOT_BYTES = 100;
+		};
+		$small = self::$base . '/small';
+		$hop = self::$base . '/short-hop';
+		$this->assertFalse( $checker->isLinkDead( $small ) );
+		$this->assertStringEndsWith( 'xxx', $checker->getRequestSnapshots()[$small] );
+		$this->assertFalse( $checker->isLinkDead( $hop ) );
+		$this->assertSame( 1, $checker->getRequestDetails()[$hop]['redirect_count'] );
+		$this->assertSame( [ $hop => '' ], $checker->getRequestSnapshots() );
+		$this->assertSame( [ $hop ], $checker->getDiscardedSnapshots() );
+	}
+
+	public function testOversizedResponseUnderMemoryLimit() {
+		$process = self::startFixture( [
+			PHP_BINARY, '-d', 'memory_limit=32M', __DIR__ . '/fixtures/snapshot-client.php', self::$base
+		], $pipes );
+		$output = stream_get_contents( $pipes[1] );
+		fclose( $pipes[1] );
+		$this->assertSame( 0, proc_close( $process ), $output );
+		$url = self::$base . '/stream';
+		$this->assertSame( [ false, 64 * 1024 * 1024, [ $url => '' ], [ $url ] ], json_decode( $output, true ) );
 	}
 }
