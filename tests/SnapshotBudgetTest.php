@@ -2,11 +2,13 @@
 
 require_once __DIR__ . '/../src/CheckIfDead.php';
 
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Wikimedia\DeadlinkChecker\CheckIfDead;
 
 require_once __DIR__ . '/SnapshotBudgetChecker.php';
 
-/** @covers \Wikimedia\DeadlinkChecker\CheckIfDead */
+#[CoversClass( CheckIfDead::class )]
 class SnapshotBudgetTest extends \PHPUnit\Framework\TestCase {
 	/** @var SnapshotBudgetChecker */
 	private $checker;
@@ -50,7 +52,7 @@ class SnapshotBudgetTest extends \PHPUnit\Framework\TestCase {
 		$this->assertTrue( $this->checker->append( $body, '1234' ) );
 	}
 
-	/** @dataProvider provideBodies */
+	#[DataProvider( 'provideBodies' )]
 	public function testTransfer( $body, $snapshot ) {
 		file_put_contents( $this->fixture, $body );
 		$this->assertFalse( $this->checker->isLinkDead( self::A ) );
@@ -90,7 +92,7 @@ class SnapshotBudgetTest extends \PHPUnit\Framework\TestCase {
 		$this->assertSame( strlen( $body ), (int)$this->checker->downloaded() );
 	}
 
-	/** @dataProvider provideResults */
+	#[DataProvider( 'provideResults' )]
 	public function testClassification( $body, $code, $error, $expected, $message, $prefill ) {
 		if ( $prefill ) {
 			file_put_contents( $this->fixture, '12345' );
@@ -125,7 +127,7 @@ class SnapshotBudgetTest extends \PHPUnit\Framework\TestCase {
 		}
 	}
 
-	/** @dataProvider provideBatchSequences */
+	#[DataProvider( 'provideBatchSequences' )]
 	public function testBatchSequence( $sizes, $expected ) {
 		$snapshots = [];
 		foreach ( $sizes as $index => $size ) {
@@ -175,7 +177,7 @@ class SnapshotBudgetTest extends \PHPUnit\Framework\TestCase {
 		$this->assertSame( 'ok', $this->checker->getRequestSnapshots()[self::B] );
 	}
 
-	/** @dataProvider provideEmptyBatches */
+	#[DataProvider( 'provideEmptyBatches' )]
 	public function testBatchWithoutTransfersClearsSnapshots( $urls, $expected ) {
 		file_put_contents( $this->fixture, 'sample' );
 		$this->assertFalse( $this->checker->isLinkDead( self::A ) );

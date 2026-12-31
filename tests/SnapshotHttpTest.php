@@ -3,7 +3,11 @@
 require_once __DIR__ . '/SnapshotHttpChecker.php';
 require_once __DIR__ . '/SnapshotBudgetChecker.php';
 
-/** @covers \Wikimedia\DeadlinkChecker\CheckIfDead */
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Wikimedia\DeadlinkChecker\CheckIfDead;
+
+#[CoversClass( CheckIfDead::class )]
 class SnapshotHttpTest extends \PHPUnit\Framework\TestCase {
 	/** @var resource */
 	private static $server;
@@ -32,10 +36,6 @@ class SnapshotHttpTest extends \PHPUnit\Framework\TestCase {
 	 * @return resource
 	 */
 	private static function startFixture( $command, &$pipes ) {
-		if ( PHP_VERSION_ID < 70400 ) {
-			$command = ( DIRECTORY_SEPARATOR === '/' ? 'exec ' : '' ) .
-				implode( ' ', array_map( 'escapeshellarg', $command ) );
-		}
 		// phpcs:ignore MediaWiki.Usage.ForbiddenFunctions.proc_open -- Fixed local PHP fixture, no user input.
 		$process = proc_open( $command, [ 1 => [ 'pipe', 'w' ] ], $pipes );
 		self::assertIsResource( $process );
@@ -60,7 +60,7 @@ class SnapshotHttpTest extends \PHPUnit\Framework\TestCase {
 		unset( $this->checker );
 	}
 
-	/** @dataProvider provideResponses */
+	#[DataProvider( 'provideResponses' )]
 	public function testResponse( $path, $expected, $error ) {
 		if ( $path === '/gzip' && ( !function_exists( 'gzencode' ) ||
 			!( curl_version()['features'] & CURL_VERSION_LIBZ ) ) ) {
