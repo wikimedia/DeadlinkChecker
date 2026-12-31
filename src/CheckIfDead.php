@@ -1002,6 +1002,10 @@ class CheckIfDead {
 		if ( preg_match( '/^([a-z0-9+\-.]*)(?:%3A%2F%2F|%3A\/\/|:%2F%2F)/i', $url ) ) {
 			// First let's break the fragment out to prevent accidentally mistaking a decoded %23 as a #
 			$fragment = parse_url( $url, PHP_URL_FRAGMENT );
+			// Nothing behind the # is no fragment, see below
+			if ( $fragment === '' ) {
+				$fragment = null;
+			}
 			if ( !is_null( $fragment ) ) {
 				$url = strstr( $url, "#", true );
 			}
@@ -1041,6 +1045,12 @@ class CheckIfDead {
 		// Check if the URL was actually parsed.
 		if ( $parts !== false ) {
 			foreach ( $parts as $name => $value ) {
+				// Since PHP 8, a ? or # with nothing behind it is reported as an empty query or fragment.
+				// Leave them out, so that "page?" is still cleaned to "page", the way links are stored.
+				if ( $value === '' && in_array( $name, [ 'query', 'fragment' ] ) ) {
+					unset( $parts[$name] );
+					continue;
+				}
 				$parts[$name] = urldecode( $value );
 			}
 		}

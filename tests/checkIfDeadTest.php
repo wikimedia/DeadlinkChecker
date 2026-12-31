@@ -170,7 +170,11 @@ class checkIfDeadTest extends \PHPUnit\Framework\TestCase {
 				'http://www.musicvf.com/Buck+Owens+%2526+Ringo+Starr.art' ],
 			[ '://www.musicvf.com/',
 				'http://www.musicvf.com/' ],
-			[ 'http://babel.hathitrust.org/cgi/pt?id=pst.000003356951;view=1up;seq=1', 'http://babel.hathitrust.org/cgi/pt?id=pst.000003356951;view=1up;seq=1' ]
+			[ 'http://babel.hathitrust.org/cgi/pt?id=pst.000003356951;view=1up;seq=1', 'http://babel.hathitrust.org/cgi/pt?id=pst.000003356951;view=1up;seq=1' ],
+			// PHP 8 reports empty queries and fragments, PHP 7 didn't
+			[ 'http://example.com/page?', 'http://example.com/page' ],
+			[ 'http://example.com?#', 'http://example.com/' ],
+			[ 'http://example.com/page?0', 'http://example.com/page?0' ]
 		];
 		// @codingStandardsIgnoreEnd
 		if ( function_exists( 'idn_to_ascii' ) ) {
@@ -208,6 +212,7 @@ class checkIfDeadTest extends \PHPUnit\Framework\TestCase {
 				'path' => '/Various-Kad-Jeknu-Dragačevske-Trube-2',
 			]
 			],
+			[ 'http://example.com/page?#', [ 'scheme' => 'http', 'host' => 'example.com', 'path' => '/page' ] ],
 		];
 	}
 }
