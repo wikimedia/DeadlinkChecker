@@ -2,7 +2,7 @@
 
 Maintainer: [Cyberpower678](https://github.com/Cyberpower678)
 
-REQUIRES: PHP 7.3 or higher
+REQUIRES: PHP 8.4 or higher
 
 This is a PHP library for detecting whether URLs on the internet are alive or dead via cURL. It includes the following features:
 

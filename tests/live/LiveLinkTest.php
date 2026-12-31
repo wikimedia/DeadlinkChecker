@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../../vendor/autoload.php';
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Wikimedia\DeadlinkChecker\CheckIfDead;
 
 class LiveLinkTest extends \PHPUnit\Framework\TestCase {
@@ -10,14 +11,14 @@ class LiveLinkTest extends \PHPUnit\Framework\TestCase {
 	 *
 	 * @param string $url URL
 	 * @param bool $expect Expected link status
-	 * @dataProvider provideIsLinkDead
 	 */
+	#[DataProvider( 'provideIsLinkDead' )]
 	public function testIsLinkDead( $url, $expect ) {
 		$obj = new CheckIfDead( 30, 60, false, true, false );
 		$this->assertSame( $expect, $obj->isLinkDead( $url ) );
 	}
 
-	public function provideIsLinkDead() {
+	public static function provideIsLinkDead() {
 		// @codingStandardsIgnoreStart Line exceeds 100 characters
 		$tests = [
 			//[ 'http://mil.sagepub.com/content/17/2/227.short', false ],   // CloudFlare protection is preventing this URL from passing
@@ -85,7 +86,7 @@ class LiveLinkTest extends \PHPUnit\Framework\TestCase {
 		return $tests;
 	}
 
-	/** @dataProvider provideOnionLinks */
+	#[DataProvider( 'provideOnionLinks' )]
 	public function testOnionLink( $url, $expected ) {
 		$checker = new CheckIfDead();
 		// The first check probes the proxy before deciding whether to try the onion URL.

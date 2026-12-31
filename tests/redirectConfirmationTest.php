@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../src/CheckIfDead.php';
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Wikimedia\DeadlinkChecker\CheckIfDead;
 
 class redirectConfirmationTest extends \PHPUnit\Framework\TestCase {
@@ -16,7 +17,7 @@ class redirectConfirmationTest extends \PHPUnit\Framework\TestCase {
 		unlink( $this->responseFile );
 	}
 
-	/** @dataProvider provideFullRequestResults */
+	#[DataProvider( 'provideFullRequestResults' )]
 	public function testFullRequestResults( $requested, $final, $requestedVersion, $actualVersion, $expected ) {
 		$checker = new RedirectConfirmationChecker( $this->responseFile, [
 			$requested => [ 'effective_url' => $final, 'http_version' => $actualVersion ]
@@ -29,7 +30,7 @@ class redirectConfirmationTest extends \PHPUnit\Framework\TestCase {
 		}
 	}
 
-	public function provideFullRequestResults() {
+	public static function provideFullRequestResults() {
 		// Reported URL from https://phabricator.wikimedia.org/T341645.
 		$url = 'http://nybrovikings.com/uppdatering-kring-ungdom-och-juniorverksamheten/';
 		return [
@@ -46,7 +47,7 @@ class redirectConfirmationTest extends \PHPUnit\Framework\TestCase {
 		];
 	}
 
-	/** @dataProvider provideStatusResults */
+	#[DataProvider( 'provideStatusResults' )]
 	public function testStatusRequiresFullConfirmation( $url, $code, $version, $expected, $error ) {
 		$checker = new RedirectConfirmationChecker( $this->responseFile, [
 			$url => [ 'effective_url' => $url, 'http_code' => $code, 'http_version' => $version ]
@@ -59,7 +60,7 @@ class redirectConfirmationTest extends \PHPUnit\Framework\TestCase {
 		}
 	}
 
-	public function provideStatusResults() {
+	public static function provideStatusResults() {
 		return [
 			'HTTP unexpected status' => [ 'https://example.org/article', 299, CURL_HTTP_VERSION_1_1,
 				true, 'HTTP RESPONSE CODE: 299' ],
@@ -88,7 +89,7 @@ class redirectConfirmationTest extends \PHPUnit\Framework\TestCase {
 		$this->assertSame( CURL_HTTP_VERSION_1_1, $checker->observedVersions[$url] );
 	}
 
-	/** @dataProvider provideNoResponseResults */
+	#[DataProvider( 'provideNoResponseResults' )]
 	public function testNoResponseSafeguard( $full, $time, $expected ) {
 		$url = 'https://example.org/article';
 		$checker = new RedirectConfirmationChecker( $this->responseFile, [
@@ -103,7 +104,7 @@ class redirectConfirmationTest extends \PHPUnit\Framework\TestCase {
 		}
 	}
 
-	public function provideNoResponseResults() {
+	public static function provideNoResponseResults() {
 		return [
 			'headers immediate failure' => [ false, 0, null ],
 			'headers longer failure' => [ false, 2000, null ],

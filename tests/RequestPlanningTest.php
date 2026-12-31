@@ -3,9 +3,11 @@ require_once __DIR__ . '/../vendor/autoload.php';
 
 require_once __DIR__ . '/RequestPlanningChecker.php';
 
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Wikimedia\DeadlinkChecker\CheckIfDead;
 
-/** @covers \Wikimedia\DeadlinkChecker\CheckIfDead */
+#[CoversClass( CheckIfDead::class )]
 class RequestPlanningTest extends PHPUnit\Framework\TestCase {
 	public function testHostScheduling() {
 		$checker = new RequestPlanningChecker();
@@ -36,7 +38,7 @@ class RequestPlanningTest extends PHPUnit\Framework\TestCase {
 		];
 	}
 
-	/** @dataProvider provideProtocols */
+	#[DataProvider( 'provideProtocols' )]
 	public function testProtocol( $url, $expected ) {
 		$this->assertSame( $expected, ( new RequestPlanningChecker() )->requestType( $url ) );
 	}
@@ -72,7 +74,7 @@ class RequestPlanningTest extends PHPUnit\Framework\TestCase {
 		}
 	}
 
-	/** @dataProvider provideHttpVersions */
+	#[DataProvider( 'provideHttpVersions' )]
 	public function testHttpOptions( $scheme, $version, $header, $fetch ) {
 		$checker = new RequestPlanningChecker( 7, 19, 'Fixture' );
 		$url = "$scheme://example.org/article";
@@ -118,7 +120,7 @@ class RequestPlanningTest extends PHPUnit\Framework\TestCase {
 		yield [ 200, 0, true, false, [] ];
 	}
 
-	/** @dataProvider provideFailures */
+	#[DataProvider( 'provideFailures' )]
 	public function testClassification( $code, $error, $full, $expected, $errors ) {
 		$checker = new RequestPlanningChecker();
 		$this->assertSame( $expected, $checker->classify( $code, $error, $full ) );

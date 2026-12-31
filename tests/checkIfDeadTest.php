@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../vendor/autoload.php';
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Wikimedia\DeadlinkChecker\CheckIfDead;
 
 class checkIfDeadTest extends \PHPUnit\Framework\TestCase {
@@ -10,14 +11,14 @@ class checkIfDeadTest extends \PHPUnit\Framework\TestCase {
 	 *
 	 * @param string $url URL
 	 * @param expect $expect Expected cleaned URL
-	 * @dataProvider provideCleanURL
 	 */
+	#[DataProvider( 'provideCleanURL' )]
 	public function testCleanURL( $url, $expect ) {
 		$obj = new CheckIfDead( 30, 60, false, true, false );
 		$this->assertEquals( $expect, $obj->cleanURL( $url ) );
 	}
 
-	public function provideCleanURL() {
+	public static function provideCleanURL() {
 		return [
 			[ 'http://google.com?q=blah', 'google.com?q=blah' ],
 			[ 'https://www.google.com/', 'google.com' ],
@@ -28,11 +29,11 @@ class checkIfDeadTest extends \PHPUnit\Framework\TestCase {
 	}
 
 	/**
-	 * @dataProvider providePercentEncoding
 	 * @param string $input
 	 * @param string $expected
 	 * @param string|null $preserved Expected output when preserving query encoding, if different.
 	 */
+	#[DataProvider( 'providePercentEncoding' )]
 	public function testPercentEncoding( $input, $expected, $preserved = null ) {
 		$checker = new CheckIfDead();
 		$base = 'https://example.org';
@@ -128,14 +129,14 @@ class checkIfDeadTest extends \PHPUnit\Framework\TestCase {
 	 *
 	 * @param string $url URL
 	 * @param expect $expect Expected sanitized URL
-	 * @dataProvider provideSanitizeURL
 	 */
+	#[DataProvider( 'provideSanitizeURL' )]
 	public function testSanitizeURL( $url, $expect ) {
 		$obj = new CheckIfDead( 30, 60, false, true, false );
 		$this->assertEquals( $expect, $obj->sanitizeURL( $url, true ) );
 	}
 
-	public function provideSanitizeURL() {
+	public static function provideSanitizeURL() {
 		// @codingStandardsIgnoreStart Line exceeds 100 characters
 		$tests = [
 			[ 'http://google.com?q=blah', 'http://google.com/?q=blah' ],
@@ -184,14 +185,14 @@ class checkIfDeadTest extends \PHPUnit\Framework\TestCase {
 	 *
 	 * @param string $url URL
 	 * @param expect $expect Expected parsed URL
-	 * @dataProvider provideParseURL
 	 */
+	#[DataProvider( 'provideParseURL' )]
 	public function testParseURL( $url, $expect ) {
 		$obj = new CheckIfDead( 30, 60, false, true, false );
 		$this->assertEquals( $expect, $obj->parseURL( $url ) );
 	}
 
-	public function provideParseURL() {
+	public static function provideParseURL() {
 		return [
 			[
 				'http://кц.рф/ru/', [

@@ -1,7 +1,10 @@
 <?php
 require_once __DIR__ . '/BotContractChecker.php';
 
-/** @covers \Wikimedia\DeadlinkChecker\CheckIfDead */
+use PHPUnit\Framework\Attributes\CoversClass;
+use Wikimedia\DeadlinkChecker\CheckIfDead;
+
+#[CoversClass( CheckIfDead::class )]
 class BotContractTest extends PHPUnit\Framework\TestCase {
 	public function testUnsupportedAndMalformedInputs() {
 		$previous = BotContractChecker::isTorEnabled();

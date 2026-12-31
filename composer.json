@@ -31,12 +31,12 @@
   "require": {
     "ext-curl": "*",
     "ext-intl": "*",
-    "lib-curl": ">=7.43.0",
-    "php": ">=7.3.0"
+    "lib-curl": ">=7.73.0",
+    "php": ">=8.4"
   },
   "require-dev": {
-    "mediawiki/mediawiki-codesniffer": "v39.0.0",
-    "phpunit/phpunit": "^9.6"
+    "mediawiki/mediawiki-codesniffer": "52.0.2",
+    "phpunit/phpunit": "^13.5"
   },
   "scripts": {
     "fix": "phpcbf",
@@ -47,5 +47,10 @@
       "phpunit",
       "phpcs -p"
     ]
+  },
+  "config": {
+    "allow-plugins": {
+      "dealerdirect/phpcodesniffer-composer-installer": true
+    }
   }
 }
